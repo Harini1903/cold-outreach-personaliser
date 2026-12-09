@@ -10,6 +10,7 @@ app = FastAPI(
 )
 
 
+
 class ProspectDetails(BaseModel):
     name: str
     job_title: str
@@ -17,6 +18,12 @@ class ProspectDetails(BaseModel):
     profile_summary: str
     goal: str
     tone: str
+
+    product_description: str
+    sender_name: str
+    sender_designation: str
+    sender_company: str
+
 
 
 @app.get("/")
@@ -37,14 +44,20 @@ def health_check():
 def generate_email(prospect: ProspectDetails):
 
     try:
+        
         email = generate_outreach_email(
             name=prospect.name,
             job_title=prospect.job_title,
             company=prospect.company,
             profile_summary=prospect.profile_summary,
             goal=prospect.goal,
-            tone=prospect.tone
+            tone=prospect.tone,
+            product_description=prospect.product_description,
+            sender_name=prospect.sender_name,
+            sender_designation=prospect.sender_designation,
+            sender_company=prospect.sender_company
         )
+
 
         return {
             "success": True,

@@ -19,7 +19,11 @@ def generate_outreach_email(
     company,
     profile_summary,
     goal,
-    tone
+    tone,
+    product_description,
+    sender_name,
+    sender_designation,
+    sender_company
 ):
     prompt = f"""
     You are a professional B2B outreach email writer.
@@ -32,6 +36,11 @@ def generate_outreach_email(
     Profile Information: {profile_summary}
     Outreach Goal: {goal}
     Email Tone: {tone}
+    Product/Service: {product_description}
+
+    Sender Name: {sender_name}
+    Sender Designation: {sender_designation}
+    Sender Company: {sender_company}
 
     Generate:
     1. Email Subject
@@ -41,6 +50,9 @@ def generate_outreach_email(
     Make the email natural, concise and relevant.
     Avoid generic introductions.
     Do not invent facts about the prospect.
+    Use the actual sender and product details provided.
+    Never use placeholders such as [Your Name].
+    Do not invent product features or company information.
     """
 
     response = client.models.generate_content(
