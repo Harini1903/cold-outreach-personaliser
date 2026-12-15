@@ -1,28 +1,34 @@
 
+import os
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
-# SQLite database location
-DATABASE_URL = "sqlite:///./cold_outreach.db"
+load_dotenv()
 
-# Create database engine
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+if not DATABASE_URL:
+    raise ValueError("DATABASE_URL is missing from .env")
+
 engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False}
+    DATABASE_URL.replace(
+        "postgresql://",
+        "postgresql+psycopg://",
+        1
+    ),
+    pool_pre_ping=True
 )
 
-# Create database session
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
     bind=engine
 )
 
-# Base class for database models
 Base = declarative_base()
 
 
-# Database session dependency
 def get_db():
     db = SessionLocal()
     try:
