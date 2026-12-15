@@ -1,15 +1,26 @@
 
 import io
 import re
+import logging
 import pandas as pd
 
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Depends
 from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+
 from pydantic import BaseModel
 
-from app.services.gemini_service import generate_outreach_email
+from app.services.gemini_service import generate_outreach_email_with_metadata
+from app.database.connection import engine, Base, get_db
+from app.database.models import EmailHistory
 
 
+# Logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+# FastAPI application
 app = FastAPI(
     title="Cold Outreach Personaliser",
     description="AI-powered outreach generation API",
@@ -17,6 +28,14 @@ app = FastAPI(
 )
 
 
+# Ensure database tables exist
+@app.on_event("startup")
+def startup():
+    Base.metadata.create_all(bind=engine)
+    logger.info("SQLite database connected successfully")
+
+
+# Single prospect request model
 class ProspectDetails(BaseModel):
     name: str
     job_title: str
@@ -30,6 +49,7 @@ class ProspectDetails(BaseModel):
     sender_company: str
 
 
+# Required CSV columns
 REQUIRED_COLUMNS = [
     "name",
     "job_title",
@@ -44,6 +64,7 @@ REQUIRED_COLUMNS = [
 ]
 
 
+# Home endpoint
 @app.get("/")
 def home():
     return {
@@ -51,25 +72,50 @@ def home():
     }
 
 
+# Health check endpoint
 @app.get("/health")
 def health_check():
-    return {"status": "healthy"}
+    return {
+        "status": "healthy"
+    }
 
 
-@app.post("/generate-email")
-def generate_email(prospect: ProspectDetails):
-    try:
-        email = generate_outreach_email(**prospect.model_dump())
+# Save generated email to SQLite
+def save_email_history(
+    db: Session,
+    prospect_data: dict,
+    subject: str,
+    body: str,
+    follow_up: str,
+    provider: str,
+    model: str
+):
+    history = EmailHistory(
+        prospect_name=prospect_data["name"],
+        job_title=prospect_data["job_title"],
+        company=prospect_data["company"],
+        profile_summary=prospect_data["profile_summary"],
+        goal=prospect_data["goal"],
+        tone=prospect_data["tone"],
+        product_description=prospect_data["product_description"],
+        sender_name=prospect_data["sender_name"],
+        sender_designation=prospect_data["sender_designation"],
+        sender_company=prospect_data["sender_company"],
+        generated_subject=subject,
+        generated_email=body,
+        follow_up_message=follow_up,
+        ai_provider=provider,
+        ai_model=model
+    )
 
-        return {
-            "success": True,
-            "generated_email": email
-        }
+    db.add(history)
+    db.commit()
+    db.refresh(history)
 
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    return history
 
 
+# Extract subject, email body and follow-up
 def extract_email_sections(response):
 
     pattern = (
@@ -94,13 +140,73 @@ def extract_email_sections(response):
     ]
 
     if not subject or not body or not follow_up:
-        raise ValueError("One or more generated sections are empty.")
+        raise ValueError(
+            "One or more generated email sections are empty."
+        )
 
     return subject, body, follow_up
 
 
+# Single email generation endpoint
+@app.post("/generate-email")
+def generate_email(
+    prospect: ProspectDetails,
+    db: Session = Depends(get_db)
+):
+
+    try:
+        prospect_data = prospect.model_dump()
+
+        # Generate email and capture actual AI provider
+        result = generate_outreach_email_with_metadata(
+            **prospect_data
+        )
+
+        subject, body, follow_up = extract_email_sections(
+            result["text"]
+        )
+
+        # Save generated email in SQLite
+        history = save_email_history(
+            db=db,
+            prospect_data=prospect_data,
+            subject=subject,
+            body=body,
+            follow_up=follow_up,
+            provider=result["provider"],
+            model=result["model"]
+        )
+
+        logger.info(
+            "Email saved to history with ID %s",
+            history.id
+        )
+
+        return {
+            "success": True,
+            "history_id": history.id,
+            "generated_email": result["text"],
+            "provider": result["provider"],
+            "model": result["model"]
+        }
+
+    except Exception as e:
+        db.rollback()
+
+        logger.exception("Single email generation failed")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Email generation or history saving failed. Please try again."
+        )
+
+
+# Batch CSV email generation endpoint
 @app.post("/generate-batch")
-def generate_batch(file: UploadFile = File(...)):
+async def generate_batch(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db)
+):
 
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(
@@ -109,12 +215,20 @@ def generate_batch(file: UploadFile = File(...)):
         )
 
     try:
-        df = pd.read_csv(file.file)
+        contents = await file.read()
+
+        if not contents:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded CSV file is empty."
+            )
+
+        df = pd.read_csv(io.BytesIO(contents))
 
         if df.empty:
             raise HTTPException(
                 status_code=400,
-                detail="The uploaded CSV contains no prospect records."
+                detail="The CSV contains no prospect records."
             )
 
         missing_columns = [
@@ -125,15 +239,14 @@ def generate_batch(file: UploadFile = File(...)):
         if missing_columns:
             raise HTTPException(
                 status_code=400,
-                detail=f"Missing columns: {', '.join(missing_columns)}"
+                detail=f"Missing CSV columns: {', '.join(missing_columns)}"
             )
 
         subjects = []
         emails = []
         follow_ups = []
-        errors = []
 
-        for _, row in df.iterrows():
+        for index, row in df.iterrows():
 
             try:
                 prospect_data = {}
@@ -148,32 +261,61 @@ def generate_batch(file: UploadFile = File(...)):
 
                     prospect_data[column] = str(value).strip()
 
-                response = generate_outreach_email(
+                # Generate email with provider metadata
+                result = generate_outreach_email_with_metadata(
                     **prospect_data
                 )
 
-                subject, body, follow_up = (
-                    extract_email_sections(response)
+                subject, body, follow_up = extract_email_sections(
+                    result["text"]
+                )
+
+                # Save each successful email to SQLite
+                history = save_email_history(
+                    db=db,
+                    prospect_data=prospect_data,
+                    subject=subject,
+                    body=body,
+                    follow_up=follow_up,
+                    provider=result["provider"],
+                    model=result["model"]
                 )
 
                 subjects.append(subject)
                 emails.append(body)
                 follow_ups.append(follow_up)
-                errors.append("")
+
+                logger.info(
+                    "Batch email saved. Row: %s, History ID: %s, Provider: %s",
+                    index + 1,
+                    history.id,
+                    result["provider"]
+                )
 
             except Exception as e:
+                db.rollback()
+
+                logger.error(
+                    "Email generation or saving failed for row %s: %s",
+                    index + 1,
+                    e
+                )
+
                 subjects.append("")
                 emails.append("")
                 follow_ups.append("")
-                errors.append(str(e))
 
+        # Add generated columns to original CSV
         df["generated_subject"] = subjects
         df["generated_email"] = emails
         df["follow_up_message"] = follow_ups
-        df["generation_error"] = errors
 
         output = io.StringIO()
-        df.to_csv(output, index=False)
+
+        df.to_csv(
+            output,
+            index=False
+        )
 
         output.seek(0)
 
@@ -190,7 +332,56 @@ def generate_batch(file: UploadFile = File(...)):
         raise
 
     except Exception as e:
+        db.rollback()
+
+        logger.exception("Batch CSV processing failed")
+
         raise HTTPException(
             status_code=400,
             detail=f"Could not process CSV: {str(e)}"
         )
+
+
+# Retrieve email generation history
+@app.get("/history")
+def get_email_history(
+    skip: int = 0,
+    limit: int = 20,
+    db: Session = Depends(get_db)
+):
+
+    if skip < 0 or limit < 1 or limit > 100:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid pagination values. Limit must be between 1 and 100."
+        )
+
+    history_records = (
+        db.query(EmailHistory)
+        .order_by(EmailHistory.id.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
+
+    return {
+        "success": True,
+        "count": len(history_records),
+        "history": [
+            {
+                "id": item.id,
+                "prospect_name": item.prospect_name,
+                "job_title": item.job_title,
+                "company": item.company,
+                "goal": item.goal,
+                "tone": item.tone,
+                "generated_subject": item.generated_subject,
+                "generated_email": item.generated_email,
+                "follow_up_message": item.follow_up_message,
+                "ai_provider": item.ai_provider,
+                "ai_model": item.ai_model,
+                "created_at": item.created_at
+            }
+            for item in history_records
+        ]
+    }

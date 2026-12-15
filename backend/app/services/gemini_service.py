@@ -190,7 +190,8 @@ def generate_with_groq(prompt):
     return generated_text.strip()
 
 
-def generate_outreach_email(
+
+def generate_outreach_email_with_metadata(
     name,
     job_title,
     company,
@@ -215,23 +216,69 @@ def generate_outreach_email(
         sender_company
     )
 
-    try:
-        return generate_with_gemini(prompt)
+    gemini_error_message = "Gemini failed."
 
-    except Exception as gemini_error:
+    try:
+        generated_text = generate_with_gemini(prompt)
+
+        return {
+            "text": generated_text,
+            "provider": "Gemini",
+            "model": GEMINI_MODEL
+        }
+
+    except Exception as error:
+        gemini_error_message = str(error)
+
         logger.error(
             "Gemini failed. Activating Groq fallback: %s",
-            gemini_error
+            error
         )
 
-        try:
-            return generate_with_groq(prompt)
+    try:
+        generated_text = generate_with_groq(prompt)
 
-        except Exception as groq_error:
-            logger.exception("Both AI providers failed")
+        return {
+            "text": generated_text,
+            "provider": "Groq",
+            "model": GROQ_MODEL
+        }
 
-            raise RuntimeError(
-                "Email generation failed. "
-                f"Gemini error: {gemini_error}. "
-                f"Groq error: {groq_error}."
-            ) from groq_error
+    except Exception as groq_error:
+        logger.exception("Both AI providers failed")
+
+        raise RuntimeError(
+            "Email generation failed. "
+            f"Gemini error: {gemini_error_message}. "
+            f"Groq error: {groq_error}."
+        ) from groq_error
+
+
+
+# Keep the original function for existing code compatibility
+def generate_outreach_email(
+    name,
+    job_title,
+    company,
+    profile_summary,
+    goal,
+    tone,
+    product_description,
+    sender_name,
+    sender_designation,
+    sender_company
+):
+    result = generate_outreach_email_with_metadata(
+        name=name,
+        job_title=job_title,
+        company=company,
+        profile_summary=profile_summary,
+        goal=goal,
+        tone=tone,
+        product_description=product_description,
+        sender_name=sender_name,
+        sender_designation=sender_designation,
+        sender_company=sender_company
+    )
+
+    return result["text"]
