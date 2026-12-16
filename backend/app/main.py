@@ -14,6 +14,7 @@ from app.services.gemini_service import generate_outreach_email_with_metadata
 from app.database.connection import engine, Base, get_db
 from app.database.models import EmailHistory
 
+from app.routes.calendar import router as calendar_router
 
 # Logging
 logging.basicConfig(level=logging.INFO)
@@ -27,7 +28,7 @@ app = FastAPI(
     version="1.0.0"
 )
 
-
+app.include_router(calendar_router)
 # Ensure database tables exist
 @app.on_event("startup")
 def startup():
