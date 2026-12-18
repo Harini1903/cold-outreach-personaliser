@@ -30,6 +30,14 @@ class EmailHistory(Base):
     ai_provider = Column(String(50))
     ai_model = Column(String(100))
 
+    # Google Calendar follow-up details
+    calendar_event_id = Column(String(255), nullable=True)
+    calendar_event_link = Column(Text, nullable=True)
+    follow_up_scheduled_at = Column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
     created_at = Column(
         DateTime(timezone=True),
         server_default=func.now()

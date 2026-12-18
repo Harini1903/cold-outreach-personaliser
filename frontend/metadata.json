@@ -1,0 +1,6 @@
+{
+  "name": "Cold Outreach Personaliser",
+  "description": "AI-powered B2B cold outreach email automation, bulk CSV personalization, history tracking, and Google Calendar follow-up scheduling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
