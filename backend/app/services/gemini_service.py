@@ -1,4 +1,3 @@
-
 import os
 import time
 import logging
@@ -14,16 +13,10 @@ logger = logging.getLogger(__name__)
 
 # Provider configuration
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GEMINI_MODEL = os.getenv(
-    "GEMINI_PRIMARY_MODEL",
-    "gemini-3.5-flash-lite"
-)
+GEMINI_MODEL = os.getenv("GEMINI_PRIMARY_MODEL", "gemini-3.5-flash-lite")
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-GROQ_MODEL = os.getenv(
-    "GROQ_MODEL",
-    "openai/gpt-oss-20b"
-)
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
 # Retry configuration
 RETRY_DELAYS = [1, 4]
@@ -47,9 +40,7 @@ def get_status_code(error):
 
 
 def is_retryable(error):
-    status_code = get_status_code(error)
-
-    if status_code in RETRYABLE_STATUS_CODES:
+    if get_status_code(error) in RETRYABLE_STATUS_CODES:
         return True
 
     error_name = type(error).__name__.lower()
@@ -133,20 +124,12 @@ def generate_with_gemini(prompt):
             return response.text.strip()
 
         except Exception as error:
-            logger.warning(
-                "Gemini attempt %s failed: %s",
-                attempt + 1,
-                error
-            )
+            logger.warning("Gemini attempt %s failed: %s", attempt + 1, error)
 
-            if not is_retryable(error):
-                raise
-
-            if attempt == len(RETRY_DELAYS):
+            if not is_retryable(error) or attempt == len(RETRY_DELAYS):
                 raise
 
             delay = RETRY_DELAYS[attempt]
-
             logger.info("Retrying Gemini in %s seconds", delay)
             time.sleep(delay)
 
@@ -155,28 +138,21 @@ def generate_with_groq(prompt):
     if not GROQ_API_KEY:
         raise ValueError("GROQ_API_KEY is missing from .env")
 
-    client = Groq(
-        api_key=GROQ_API_KEY,
-        max_retries=0
-    )
+    client = Groq(api_key=GROQ_API_KEY, max_retries=0)
 
     logger.info("Switching to Groq fallback")
+
+    system_message = (
+        "You are a professional B2B outreach email writer. "
+        "Follow the required output format exactly. "
+        "Do not invent facts or use placeholders."
+    )
 
     response = client.chat.completions.create(
         model=GROQ_MODEL,
         messages=[
-            {
-                "role": "system",
-                "content": (
-                    "You are a professional B2B outreach email writer. "
-                    "Follow the required output format exactly. "
-                    "Do not invent facts or use placeholders."
-                )
-            },
-            {
-                "role": "user",
-                "content": prompt
-            }
+            {"role": "system", "content": system_message},
+            {"role": "user", "content": prompt}
         ],
         temperature=0.7
     )
@@ -190,95 +166,35 @@ def generate_with_groq(prompt):
     return generated_text.strip()
 
 
+def build_result(text, provider, model):
+    return {"text": text, "provider": provider, "model": model}
 
-def generate_outreach_email_with_metadata(
-    name,
-    job_title,
-    company,
-    profile_summary,
-    goal,
-    tone,
-    product_description,
-    sender_name,
-    sender_designation,
-    sender_company
-):
-    prompt = build_prompt(
-        name,
-        job_title,
-        company,
-        profile_summary,
-        goal,
-        tone,
-        product_description,
-        sender_name,
-        sender_designation,
-        sender_company
-    )
 
-    gemini_error_message = "Gemini failed."
-
+def fallback_to_groq(prompt, gemini_error):
     try:
-        generated_text = generate_with_gemini(prompt)
-
-        return {
-            "text": generated_text,
-            "provider": "Gemini",
-            "model": GEMINI_MODEL
-        }
-
-    except Exception as error:
-        gemini_error_message = str(error)
-
-        logger.error(
-            "Gemini failed. Activating Groq fallback: %s",
-            error
-        )
-
-    try:
-        generated_text = generate_with_groq(prompt)
-
-        return {
-            "text": generated_text,
-            "provider": "Groq",
-            "model": GROQ_MODEL
-        }
-
+        return build_result(generate_with_groq(prompt), "Groq", GROQ_MODEL)
     except Exception as groq_error:
         logger.exception("Both AI providers failed")
 
         raise RuntimeError(
             "Email generation failed. "
-            f"Gemini error: {gemini_error_message}. "
+            f"Gemini error: {gemini_error}. "
             f"Groq error: {groq_error}."
         ) from groq_error
 
 
+def generate_outreach_email_with_metadata(**prospect):
+    """Takes the same keyword arguments as build_prompt."""
+    prompt = build_prompt(**prospect)
+
+    try:
+        text = generate_with_gemini(prompt)
+        return build_result(text, "Gemini", GEMINI_MODEL)
+    except Exception as error:
+        logger.error("Gemini failed. Activating Groq fallback: %s", error)
+        return fallback_to_groq(prompt, error)
+
 
 # Keep the original function for existing code compatibility
-def generate_outreach_email(
-    name,
-    job_title,
-    company,
-    profile_summary,
-    goal,
-    tone,
-    product_description,
-    sender_name,
-    sender_designation,
-    sender_company
-):
-    result = generate_outreach_email_with_metadata(
-        name=name,
-        job_title=job_title,
-        company=company,
-        profile_summary=profile_summary,
-        goal=goal,
-        tone=tone,
-        product_description=product_description,
-        sender_name=sender_name,
-        sender_designation=sender_designation,
-        sender_company=sender_company
-    )
-
-    return result["text"]
+def generate_outreach_email(**prospect):
+    return generate_outreach_email_with_metadata(**prospect)["text"]
