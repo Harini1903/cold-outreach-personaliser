@@ -43,7 +43,8 @@ app.include_router(calendar_router)
 @app.on_event("startup")
 def startup():
     Base.metadata.create_all(bind=engine)
-    logger.info("SQLite database connected successfully")
+    logger.info("PostgreSQL database connected successfully")
+
 
 
 # Single prospect request model
