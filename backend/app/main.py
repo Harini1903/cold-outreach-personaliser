@@ -282,7 +282,7 @@ async def generate_batch(
                     result["text"]
                 )
 
-                # Save each successful email to SQLite
+                
                 history = save_email_history(
                     db=db,
                     prospect_data=prospect_data,
@@ -355,6 +355,7 @@ async def generate_batch(
 
 
 # Retrieve email generation history
+
 @app.get("/history")
 def get_email_history(
     skip: int = 0,
@@ -392,7 +393,10 @@ def get_email_history(
                 "follow_up_message": item.follow_up_message,
                 "ai_provider": item.ai_provider,
                 "ai_model": item.ai_model,
-                "created_at": item.created_at
+                "created_at": item.created_at,
+                "calendar_event_id": item.calendar_event_id,
+                "calendar_event_link": item.calendar_event_link,
+                "follow_up_scheduled_at": item.follow_up_scheduled_at
             }
             for item in history_records
         ]

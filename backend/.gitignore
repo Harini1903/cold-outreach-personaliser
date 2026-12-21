@@ -1,4 +1,8 @@
 .env
+*.db
+*.sqlite
+*.sqlite3
 venv/
+.venv/
 __pycache__/
 calendar_tokens.json
