@@ -72,7 +72,7 @@ def health_check():
 
 
 # Single email generation endpoint
-@app.post("/generate-email")
+@app.post("/generate-email", dependencies=[Depends(get_current_user)])
 def generate_email(
     prospect: ProspectDetails,
     db: Session = Depends(get_db)
@@ -109,7 +109,7 @@ def generate_email(
 
 
 # Batch CSV email generation endpoint
-@app.post("/generate-batch")
+@app.post("/generate-batch", dependencies=[Depends(get_current_user)])
 def generate_batch(
     file: UploadFile = File(...),
     db: Session = Depends(get_db)
@@ -133,7 +133,7 @@ def generate_batch(
 
 
 # Retrieve email generation history
-@app.get("/history")
+@app.get("/history", dependencies=[Depends(get_current_user)])
 def get_email_history(
     skip: int = 0,
     limit: int = 20,

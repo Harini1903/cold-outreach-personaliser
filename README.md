@@ -16,6 +16,7 @@ An AI-powered cold outreach platform that generates personalized B2B emails, cre
 - [Environment Variables](#environment-variables)
 - [Project Structure](#project-structure)
 - [Local Installation and Setup](#local-installation-and-setup)
+- [Running Tests](#running-tests)
 - [Deployment](#deployment)
 - [Error Handling](#error-handling)
 - [Future Enhancements](#future-enhancements)
@@ -119,6 +120,7 @@ flowchart TD
 | Groq Service | Provides fallback AI generation |
 | SQLAlchemy | Handles database operations |
 | Supabase PostgreSQL | Stores email history and calendar details |
+| Supabase Auth | Verifies user login tokens |
 | Google OAuth 2.0 | Authenticates Google Calendar access |
 | Google Calendar MCP | Provides Calendar tools and operations |
 | Google Calendar | Stores scheduled follow-up events |
@@ -127,7 +129,7 @@ flowchart TD
 
 1. The user enters prospect information or uploads a CSV file.
 2. The React frontend sends the request to the FastAPI backend.
-3. The backend validates the submitted information.
+3. The backend verifies the login token and validates the submitted information.
 4. The AI service generates the outreach email and follow-up message.
 5. Gemini is attempted first, with retries for temporary failures.
 6. Groq is used if Gemini generation fails.
@@ -155,11 +157,13 @@ flowchart TD
 | Primary AI Model | gemini-3.5-flash-lite |
 | Fallback AI Model | openai/gpt-oss-20b |
 | Database | Supabase PostgreSQL |
+| Authentication | Supabase Auth |
 | ORM | SQLAlchemy |
 | Database Driver | Psycopg |
 | Bulk Data Processing | Pandas |
 | Calendar Authentication | Google OAuth 2.0 |
 | Calendar Integration | Google Calendar MCP |
+| Testing | pytest |
 | Backend Deployment | Render |
 | Frontend Deployment | Vercel |
 
@@ -324,6 +328,12 @@ Interactive API documentation is available at:
 http://localhost:8000/docs
 ```
 
+All email and calendar endpoints require a Supabase login token, except the OAuth callback:
+
+```text
+Authorization: Bearer <access_token>
+```
+
 ### General Endpoints
 
 | Method | Endpoint | Description |
@@ -405,6 +415,8 @@ Create a `.env` file inside the `backend` directory.
 | `GOOGLE_CLIENT_ID` | Identifies the Google OAuth application |
 | `GOOGLE_CLIENT_SECRET` | Authenticates the application during Google OAuth token exchange |
 | `GOOGLE_REDIRECT_URI` | Defines the OAuth callback URL used after Google authorization |
+| `SUPABASE_URL` | Supabase project URL, used by the backend to verify login tokens |
+| `SUPABASE_ANON_KEY` | Supabase public anon key, sent with token verification requests |
 
 ### Backend `.env` Example
 
@@ -424,6 +436,10 @@ GROQ_MODEL=openai/gpt-oss-20b
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
 GOOGLE_REDIRECT_URI=http://localhost:8000/calendar/oauth/callback
+
+# Supabase Auth
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_ANON_KEY=your_supabase_anon_key
 ```
 
 **Important:**
@@ -441,11 +457,15 @@ Create a `.env` file inside the `frontend` directory.
 | Variable | Purpose |
 |---|---|
 | `VITE_API_BASE_URL` | Specifies the base URL of the FastAPI backend used by the React frontend |
+| `VITE_SUPABASE_URL` | Supabase project URL used for sign-in |
+| `VITE_SUPABASE_ANON_KEY` | Supabase public anon key (never the service_role key) |
 
 ### Frontend `.env` Example
 
 ```env
 VITE_API_BASE_URL=http://localhost:8000
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 ```
 
 For production deployment, use your deployed Render backend URL:
@@ -464,37 +484,38 @@ Vite exposes variables prefixed with `VITE_` to the browser. Therefore, never pl
 cold-outreach-personaliser/
 │
 ├── backend/
-│   │
 │   ├── app/
 │   │   ├── database/
 │   │   │   ├── connection.py
 │   │   │   ├── models.py
 │   │   │   └── init_db.py
-│   │   │
 │   │   ├── routes/
 │   │   │   └── calendar.py
-│   │   │
 │   │   ├── services/
-│   │   │   ├── gemini_service.py
-│   │   │   └── calendar_service.py
-│   │   │
+│   │   │   ├── batch_service.py
+│   │   │   ├── calendar_service.py
+│   │   │   ├── email_service.py
+│   │   │   └── gemini_service.py
+│   │   ├── auth.py
 │   │   ├── config.py
 │   │   └── main.py
-│   │
+│   ├── tests/
+│   ├── .env.example
+│   ├── .gitignore
+│   ├── pytest.ini
 │   ├── requirements.txt
-│   └── .gitignore
+│   └── requirements-dev.txt
 │
 ├── frontend/
-│   │
 │   ├── src/
 │   │   ├── components/
 │   │   ├── pages/
 │   │   ├── hooks/
+│   │   ├── lib/
 │   │   ├── services/
 │   │   │   └── api.ts
 │   │   ├── types/
 │   │   └── utils/
-│   │
 │   ├── public/
 │   ├── package.json
 │   ├── vite.config.ts
@@ -516,7 +537,7 @@ Install the following:
 - Git
 - Google Gemini API key
 - Groq API key
-- Supabase PostgreSQL database
+- Supabase project (PostgreSQL database and Auth)
 - Google Cloud OAuth credentials for Calendar integration
 
 ### 1. Clone the Repository
@@ -595,6 +616,8 @@ Create a frontend `.env` file:
 
 ```env
 VITE_API_BASE_URL=http://localhost:8000
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 ```
 
 Start the Vite development server:
@@ -612,11 +635,28 @@ http://localhost:3000
 ### 4. Verify the Application
 
 - Open the frontend in your browser.
+- Sign in.
 - Confirm that the backend is reachable.
 - Generate a personalized email.
 - Upload a CSV file to test bulk generation.
 - Open email history to verify database persistence.
 - Connect Google Calendar and test follow-up scheduling.
+
+---
+
+## Running Tests
+
+The backend tests use an in-memory SQLite database, dummy credentials and mocked external services, so no real API keys are needed.
+
+From the project root, with the virtual environment activated:
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+The tests cover authentication, email generation, Gemini retries and Groq fallback, CSV batch processing, email history and Google Calendar routes.
 
 ---
 
@@ -650,10 +690,12 @@ Recommended configuration:
 | Build Command | `npm run build` |
 | Output Directory | `dist` |
 
-Add the frontend environment variable:
+Add the frontend environment variables:
 
 ```env
 VITE_API_BASE_URL=https://your-backend.onrender.com
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 ```
 
 After configuring the environment variables, deploy the application.
@@ -677,6 +719,11 @@ The backend stores Calendar OAuth tokens in `calendar_tokens.json`. This file is
 ## Error Handling
 
 The application includes error handling at different stages of processing.
+
+### Authentication
+- Rejects requests without a valid login token.
+- Returns 401 for invalid or expired tokens.
+- Returns 503 if the authentication service is unreachable.
 
 ### AI Generation
 - Retries Gemini for temporary failures.
