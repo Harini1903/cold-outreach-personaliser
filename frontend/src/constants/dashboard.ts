@@ -16,7 +16,7 @@ export const EMAIL_TONES: EmailTone[] = [
 ];
 
 export const DEFAULT_SENDER: SenderProfile = {
-  sender_name: 'Harini',
+  sender_name: '',
   sender_designation: '',
   sender_company: '',
   product_description: '',

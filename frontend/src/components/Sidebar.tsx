@@ -4,11 +4,14 @@ import {
   FileSpreadsheet,
   History,
   LayoutDashboard,
+  LogOut,
   MailPlus,
   Send,
   Settings,
   X,
 } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
+import { getSafePictureUrl, getUserInitials } from '../utils/auth';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -23,6 +26,46 @@ const NAV_ITEMS = [
   { to: '/calendar', label: 'Google Calendar', icon: Calendar, end: false },
   { to: '/settings', label: 'Settings', icon: Settings, end: false },
 ];
+
+function SidebarUserFooter() {
+  const { user, logout } = useAuth();
+  if (!user) return null;
+
+  const safePicture = getSafePictureUrl(user.picture);
+  const initials = getUserInitials(user.name);
+
+  return (
+    <div className="border-t border-slate-800/80 p-3">
+      <div className="flex items-center gap-3 rounded-lg bg-slate-900/60 px-3 py-2.5">
+        {safePicture ? (
+          <img
+            src={safePicture}
+            alt={user.name}
+            referrerPolicy="no-referrer"
+            className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-slate-700"
+          />
+        ) : (
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-semibold text-white">
+            {initials}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-white">{user.name}</p>
+          <p className="truncate text-xs text-slate-400">{user.email}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          title="Sign out"
+          aria-label="Sign out"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
+          <LogOut className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
@@ -101,22 +144,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           ))}
         </nav>
 
-        {/* User Profile Section */}
-        <div className="border-t border-slate-800/80 p-4">
-          <div className="flex items-center gap-3 rounded-lg bg-slate-900/60 px-3 py-2.5 border border-slate-800/80">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
-              H
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-white truncate">
-                Harini
-              </p>
-              <p className="text-xs text-slate-400 truncate">
-                Outreach Workspace
-              </p>
-            </div>
-          </div>
-        </div>
+        <SidebarUserFooter />
       </aside>
     </>
   );

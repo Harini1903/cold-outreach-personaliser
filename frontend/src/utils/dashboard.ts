@@ -8,7 +8,7 @@ export function loadSavedSender(): SenderProfile {
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<SenderProfile>;
       return {
-        sender_name: parsed.sender_name || 'Harini',
+        sender_name: parsed.sender_name ?? '',
         sender_designation: parsed.sender_designation ?? '',
         sender_company: parsed.sender_company ?? '',
         product_description: parsed.product_description ?? '',

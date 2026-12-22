@@ -9,6 +9,7 @@ import type {
   GenerateEmailResult,
   HistoryResponse,
 } from '../types/outreach';
+import { getAccessToken } from '../lib/supabase';
 import { normalizeHistoryRecord, parseGeneratedEmail } from '../utils/emailParser';
 
 const API_URL_STORAGE_KEY = 'cold_outreach_api_base_url';
@@ -61,6 +62,14 @@ const apiClient = axios.create({
   headers: {
     Accept: 'application/json',
   },
+});
+
+apiClient.interceptors.request.use(async (config) => {
+  const token = await getAccessToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
 });
 
 export function setApiBaseUrl(url: string): string {

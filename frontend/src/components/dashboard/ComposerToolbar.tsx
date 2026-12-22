@@ -3,6 +3,7 @@ import { EMAIL_TONES } from '../../constants/dashboard';
 import type { EmailTone } from '../../types/outreach';
 import type { ComposerPanel } from '../../types/dashboard';
 import { downloadSampleCsv } from '../../utils/csv';
+import { useAuth } from '../../hooks/useAuth';
 
 interface ComposerToolbarProps {
   hasCsv: boolean;
@@ -37,6 +38,8 @@ function EmailToolbarControls({
   onTogglePanel,
   onToneChange,
 }: EmailToolbarControlsProps) {
+  const { user } = useAuth();
+  const displaySender = senderName.trim() || user?.name || 'Not set';
   const prospectActive = activePanel === 'prospect';
   const senderClass =
     activePanel === 'sender'
@@ -63,7 +66,7 @@ function EmailToolbarControls({
         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${senderClass}`}
       >
         <User className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>Sender: {senderName.trim() || 'Harini'}</span>
+        <span>Sender: {displaySender}</span>
       </button>
       <select
         value={tone}

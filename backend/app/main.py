@@ -1,5 +1,5 @@
 import logging
-
+from app.auth import get_current_user
 from fastapi import FastAPI, HTTPException, UploadFile, File, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse

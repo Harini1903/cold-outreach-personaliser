@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Settings as SettingsIcon } from 'lucide-react';
 import type { CalendarStatus } from '../../types/outreach';
+import { useAuth } from '../../hooks/useAuth';
+import { getFirstName } from '../../utils/auth';
 
 interface DashboardContextStripProps {
   historyTotal: number | null;
@@ -24,10 +26,13 @@ export default function DashboardContextStrip({
         ? 'Connected'
         : 'Not connected';
 
+  const { user } = useAuth();
+  const label = user ? `${getFirstName(user.name)}'s Outreach Chat` : 'Outreach Chat';
+
   return (
     <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 text-xs text-slate-500">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium text-slate-800">Harini&apos;s Outreach Chat</span>
+        <span className="font-medium text-slate-800">{label}</span>
         <span aria-hidden="true">·</span>
         <span className="tabular-nums">
           {historyTotal !== null ? `${historyTotal} emails in history` : 'Backend offline'}
