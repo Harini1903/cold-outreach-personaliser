@@ -1,0 +1,25 @@
+import json
+import os
+import urllib.error
+import urllib.request
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
+bearer = HTTPBearer()
+
+
+def get_current_user(creds: HTTPAuthorizationCredentials = Depends(bearer)) -> dict:
+    req = urllib.request.Request(
+        f"{SUPABASE_URL}/auth/v1/user",
+        headers={
+            "Authorization": f"Bearer {creds.credentials}",
+            "apikey": SUPABASE_ANON_KEY,
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return json.loads(resp.read())
+    except urllib.error.HTTPError:
+        raise HTTPException(status_code=401, detail="Invalid or expired token.")
