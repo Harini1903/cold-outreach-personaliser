@@ -4,6 +4,8 @@ from pathlib import Path
 
 # Dummy settings, so tests never touch real services or credentials
 os.environ["DATABASE_URL"] = "sqlite://"
+os.environ["SUPABASE_URL"] = "http://supabase.test"
+os.environ["SUPABASE_ANON_KEY"] = "test-anon-key"
 os.environ["GOOGLE_CLIENT_ID"] = "test-id"
 os.environ["GOOGLE_CLIENT_SECRET"] = "test-secret"
 os.environ["GOOGLE_REDIRECT_URI"] = "http://localhost/callback"
@@ -18,6 +20,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.auth import get_current_user
 from app.database.connection import Base, get_db
 from app.main import app
 
@@ -37,5 +40,6 @@ def db():
 @pytest.fixture
 def client(db):
     app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[get_current_user] = lambda: {"id": "test-user"}
     yield TestClient(app)
     app.dependency_overrides.clear()

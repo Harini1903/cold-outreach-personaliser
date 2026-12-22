@@ -1,7 +1,7 @@
 import logging
 import time
 from datetime import datetime
-
+from app.auth import get_current_user
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -30,7 +30,7 @@ class CalendarEventRequest(BaseModel):
     description: str = ""
 
 
-@router.get("/connect")
+@router.get("/connect", dependencies=[Depends(get_current_user)])
 async def connect_calendar():
     try:
         authorization_url = create_google_authorization_url()
@@ -73,7 +73,7 @@ async def calendar_oauth_callback(
         )
 
 
-@router.get("/status")
+@router.get("/status", dependencies=[Depends(get_current_user)])
 async def calendar_status():
     if not calendar_storage.tokens:
         return {"connected": False}
@@ -87,7 +87,7 @@ async def calendar_status():
     }
 
 
-@router.get("/calendars")
+@router.get("/calendars", dependencies=[Depends(get_current_user)])
 async def get_calendars():
     try:
         if not calendar_storage.tokens:
@@ -105,7 +105,7 @@ async def get_calendars():
         raise HTTPException(502, "Could not retrieve Google calendars.")
 
 
-@router.get("/tools")
+@router.get("/tools", dependencies=[Depends(get_current_user)])
 async def get_calendar_tools():
     try:
         tools = await get_google_calendar_tools(calendar_storage)
@@ -163,7 +163,7 @@ def event_response(history: EmailHistory, event: dict) -> dict:
     }
 
 
-@router.post("/create-event")
+@router.post("/create-event", dependencies=[Depends(get_current_user)])
 async def create_calendar_event(
     request: CalendarEventRequest,
     db: Session = Depends(get_db)
